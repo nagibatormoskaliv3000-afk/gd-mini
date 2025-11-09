@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Geometry Dash Mini — Deluxe</title>
+<style>
+:root{--bg:#050512;--panel:rgba(0,0,0,0.6);--accent:#00c2ff;--accent2:#ffb84d}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:#fff;font-family:Segoe UI,Arial,sans-serif}
+.container{max-width:1100px;margin:12px auto;padding:8px;text-align:center}
+#gameWrap{position:relative;display:inline-block;border:4px solid #000;background:linear-gradient(180deg,#061428,#000)}
+canvas{display:block;background:#000}
+.overlay{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.panel{background:var(--panel);padding:14px;border-radius:12px;border:2px solid #000;min-width:320px}
+.btn{display:inline-block;padding:10px 14px;margin:8px;font-size:15px;border-radius:10px;background:var(--accent);color:#000;font-weight:800;border:3px solid #000;cursor:pointer}
+.btn.small{font-size:13px;padding:6px 10px}
+.selector{background:#111;padding:8px;border-radius:8px;border:2px solid #000;display:inline-block}
+.color-swatch{width:28px;height:28px;border-radius:6px;margin:4px;display:inline-block;border:2px solid #000;cursor:pointer}
+.icon-btn{display:inline-block;width:56px;height:36px;margin:6px;border-radius:8px;background:#222;cursor:pointer;border:2px solid #000;line-height:36px}
+.hud{position:absolute;left:12px;top:10px;text-align:left}
+.hud .stat{font-weight:700;margin-bottom:6px}
+.progressBar{width:300px;height:12px;background:rgba(255,255,255,0.12);border:2px solid #000;border-radius:8px;overflow:hidden;margin:8px auto}
+.progressFill{height:100%;width:0%;background:linear-gradient(90deg,#00ffea,#00c2ff)}
+.footer{color:#bbb;margin-top:10px;font-size:13px}
+.editorCanvas{border:2px solid #000;background:linear-gradient(180deg,#07202e,#001)}
+.levelList{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.levelCard{background:#071a2b;border:2px solid #000;padding:8px;border-radius:8px;width:220px}
+.small-note{font-size:13px;color:#ccc;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1 style="margin:6px 0">GEOMETRY DASH — MINI DELUXE</h1>
+  <div id="gameWrap">
+    <canvas id="game" width="1000" height="420"></canvas>
+
+    <div class="hud" id="hud">
+      <div class="stat" id="percent">Прогресс: 0%</div>
+      <div class="stat" id="coinsHud">Монет: 0</div>
+      <div class="stat" id="modeLabel">Режим: Нормальный</div>
+      <div class="stat" id="levelLabel">Уровень: —</div>
+    </div>
+
+    <!-- Main Menu -->
+    <div class="overlay" id="mainMenu" style="display:flex;">
+      <div class="panel">
+        <h2 style="margin:4px 0">Главное меню</h2>
+        <div class="progressBar"><div class="progressFill" id="menuProg"></div></div>
+        <div style="margin-top:8px">
+          <div class="btn" onclick="openPlay()">Играть</div>
+          <div class="btn" onclick="openEditor()">Редактор</div>
+          <div class="btn" onclick="openOnline()">Онлайн уровни</div>
+          <div class="btn" onclick="openCustomize()">Настроить игрока</div>
+        </div>
+        <div class="small-note">Собирай 8 монет, чтобы открыть демонов. На каждом уровне — 3 секретные монеты.</div>
+      </div>
+    </div>
+
+    <!-- Play Menu -->
+    <div class="overlay" id="playMenu" style="display:none;">
+      <div class="panel">
+        <h3>Выбор уровня</h3>
+        <div class="levelList" id="levelList">
+          <!-- level cards injected here -->
+        </div>
+        <div style="margin-top:10px"><div class="btn" onclick="closePlay()">Назад</div></div>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay" id="pauseMenu" style="display:none;">
+      <div class="panel">
+        <h3>Пауза</h3>
+        <div style="margin-top:8px">
+          <div class="btn" onclick="resumeGame()">Продолжить</div>
+          <div class="btn" onclick="enterPractice()">Практика</div>
+          <div class="btn" onclick="restartLevel()">Перезапустить</div>
+          <div class="btn" onclick="backToMain()">В меню</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Death -->
+    <div class="overlay" id="deathMenu" style="display:none;">
+      <div class="panel">
+        <h2>Вы проиграли!</h2>
+        <div id="deathProgress" style="font-size:18px;margin:8px 0">Прогресс: 0%</div>
+        <div style="margin-top:8px">
+          <div class="btn" onclick="retry()">Повторить</div>
+          <div class="btn" onclick="backToMain()">В меню</div>
+          <div class="btn" id="practiceRespawn" onclick="retryPractice()" style="display:none">Возродиться с чекпойнта</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Editor -->
+    <div class="overlay" id="editorWrap" style="display:none;align-items:flex-start;justify-content:center;">
+      <div class="panel" style="min-width:880px;max-width:95vw;">
+        <h3>Редактор уровней — (Drag place elements, Save/Play Test)</h3>
+        <div style="display:flex;gap:8px">
+          <div style="flex:1">
+            <canvas id="editorCanvas" width="800" height="240" class="editorCanvas"></canvas>
+            <div style="margin-top:8px">
+              <div class="btn" onclick="editorAdd('spike')">Добавить шип</div>
+              <div class="btn" onclick="editorAdd('platform')">Платформа</div>
+              <div class="btn" onclick="editorAdd('coin')">Монета</div>
+              <div class="btn" onclick="editorAdd('orb')">Орб</div>
+              <div class="btn" onclick="editorAdd('portal_cube')">Портал: куб</div>
+              <div class="btn" onclick="editorAdd('portal_ship')">Портал: кораб</div>
+              <div class="btn" onclick="editorAdd('portal_ball')">Портал: шар</div>
+            </div>
+          </div>
+          <div style="width:240px;text-align:left">
+            <div style="margin-bottom:8px">
+              <div class="btn" onclick="editorSave()">Сохранить уровень</div>
+              <div class="btn" onclick="editorLoad()">Загрузить</div>
+              <div class="btn" onclick="editorTest()">Play Test</div>
+            </div>
+            <div style="margin-top:8px">
+              <div style="font-weight:800">Сохранённые уровни (локально)</div>
+              <div id="savedList" style="margin-top:6px"></div>
+            </div>
+            <div class="small-note">Сохранение уровней происходит в localStorage. Тыкни "Play Test" чтобы протестировать сразу.</div>
+          </div>
+        </div>
+        <div style="margin-top:8px"><div class="btn" onclick="closeEditor()">Назад</div></div>
+      </div>
+    </div>
+
+    <!-- Online -->
+    <div class="overlay" id="onlineWrap" style="display:none;align-items:flex-start;justify-content:center;">
+      <div class="panel" style="min-width:880px;max-width:95vw;">
+        <h3>Онлайн уровни — имитация (локальные загрузки + топ демонов)</h3>
+        <div style="display:flex;gap:8px">
+          <div style="flex:1;text-align:left">
+            <div style="font-weight:800">Пользовательские уровни</div>
+            <div id="onlineUserList" style="margin-top:8px"></div>
+            <div style="margin-top:8px"><div class="btn" onclick="mockUpload()">Загрузить текущ уровень как онлайн (имитация)</div></div>
+          </div>
+          <div style="width:320px;text-align:left">
+            <div style="font-weight:800">Топ демонов</div>
+            <ol id="demonTop" style="margin-top:8px">
+              <!-- injected -->
+            </ol>
+            <div style="margin-top:8px"><div class="btn" onclick="refreshDemonTop()">Обновить топ</div></div>
+          </div>
+        </div>
+        <div style="margin-top:8px"><div class="btn" onclick="closeOnline()">Назад</div></div>
+      </div>
+    </div>
+
+    <!-- Customize -->
+    <div class="overlay" id="customWrap" style="display:none;">
+      <div class="panel">
+        <h3>Настройка игрока</h3>
+        <div style="text-align:left">
+          <div style="margin-bottom:8px">Выбор цвета (10):</div>
+          <div id="colorSwatches" style="display:flex;flex-wrap:wrap;max-width:520px;"></div>
+          <div style="margin-top:10px">Выбор иконки:</div>
+          <div style="margin-top:6px">
+            <div class="icon-btn" onclick="chooseIcon('cube')" id="bCube">Куб</div>
+            <div class="icon-btn" onclick="chooseIcon('ship')" id="bShip">Кораб</div>
+            <div class="icon-btn" onclick="chooseIcon('ball')" id="bBall">Шар</div>
+          </div>
+          <div style="margin-top:10px">
+            <div class="btn" onclick="saveCustomize()">Сохранить</div>
+            <div class="btn" onclick="closeCustomize()">Назад</div>
+          </div>
+          <div class="small-note">Настройки сохраняются в браузере (localStorage).</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <div class="footer">Полнофункциональная локальная демо-версия: уровни, редактор, онлайн-имитация, демоны и топ-лист — всё работает в браузере.</div>
+</div>
+
+<script>
+// ---------------- state & storage keys ----------------
+const KEYS = {
+  coins: 'gdcoins',
+  color: 'gdcolor',
+  icon: 'gdicon',
+  savedLevels: 'gd_saved_levels',
+  onlineLevels: 'gd_online_levels',
+  unlockedDemons: 'gd_unlocked_demons'
+};
+let colors = ['#ffcc00','#00ccff','#ff55aa','#8cff66','#ff7b00','#b98cff','#66ffff','#ff66b2','#ffaa33','#ffffff'];
+let state = {
+  coins: 0,
+  colorIdx: 0,
+  icon: 'cube',
+  running:false,
+  paused:false,
+  practice:false,
+  level:null,
+  distance:0,
+  scrollSpeed:3.2,
+  player:null,
+  obstacles:[],
+  coinsOnLevel:[],
+  orbs:[],
+  portals:[],
+  decor:[],
+  checkpoints:[],
+  levelLength:2000,
+  lastCheckpoint:0,
+  savedLevels: [],
+  onlineLevels: [],
+  unlockedDemons: {count: false} // simple map
+};
+
+// ---------------- canvas ----------------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// ---------------- utils ----------------
+function saveState(){
+  try{
+    localStorage.setItem(KEYS.coins, state.coins);
+    localStorage.setItem(KEYS.color, state.colorIdx);
+    localStorage.setItem(KEYS.icon, state.icon);
+    localStorage.setItem(KEYS.savedLevels, JSON.stringify(state.savedLevels));
+    localStorage.setItem(KEYS.onlineLevels, JSON.stringify(state.onlineLevels));
+    localStorage.setItem(KEYS.unlockedDemons, JSON.stringify(state.unlockedDemons));
+  }catch(e){console.warn(e)}
+}
+function loadState(){
+  try{
+    state.coins = parseInt(localStorage.getItem(KEYS.coins) || '0');
+    state.colorIdx = parseInt(localStorage.getItem(KEYS.color) || '0');
+    state.icon = localStorage.getItem(KEYS.icon) || 'cube';
+    state.savedLevels = JSON.parse(localStorage.getItem(KEYS.savedLevels) || '[]');
+    state.onlineLevels = JSON.parse(localStorage.getItem(KEYS.onlineLevels) || '[]');
+    state.unlockedDemons = JSON.parse(localStorage.getItem(KEYS.unlockedDemons) || '{}') || {};
+  }catch(e){console.warn(e)}
+}
+loadState();
+updateHUD();
+
+// ---------------- Levels built-in ----------------
+const BUILT = [
+  {id:'L1', name:'Sky Adventure', length:2200, seed:42, difficulty:'Easy'},
+  {id:'L2', name:'Lava Rush', length:2600, seed:99, difficulty:'Medium'},
+  {id:'L3', name:'Neon Caves', length:3000, seed:123, difficulty:'Hard'},
+  {id:'L4', name:'Demon Rage', length:3500, seed:777, difficulty:'Extreme', demon:true},
+  {id:'L5', name:'Voidborn (User Demon)', length:3600, seed:555, difficulty:'Insane', demon:true}
+];
+
+// ---------------- simple rng ----------------
+function rng(seed){
+  let s = seed >>> 0;
+  return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }
+}
+
+// ---------------- create level from definition ----------------
+function generateLevel(def){
+  state.level = JSON.parse(JSON.stringify(def));
+  state.levelLength = def.length || 2200;
+  state.obstacles = []; state.coinsOnLevel = []; state.orbs=[]; state.portals=[]; state.decor=[]; state.checkpoints=[];
+  state.distance = 0; state.lastCheckpoint = 0;
+  const r = rng(def.seed || Date.now()%1000);
+  let x = 380;
+  while(x < state.levelLength - 180){
+    const gap = 80 + Math.floor(r()*180); x += gap;
+    const t = r();
+    if (t < 0.5){
+      // spike group
+      const count = 1 + Math.floor(r()*4);
+      for(let i=0;i<count;i++){
+        state.obstacles.push({type:'spike', x: x + i*28, y: canvas.height - 20 - 18, w:28, h:18});
+      }
+      if (r()>0.5) state.coinsOnLevel.push({x:x+10,y:canvas.height-20-60,collected:false});
+      x += count*28;
+    } else if (t < 0.8){
+      const w = 40 + Math.floor(r()*140);
+      const py = canvas.height - 20 - (60 + Math.floor(r()*120));
+      state.obstacles.push({type:'platform', x:x, y:py, w:w, h:12});
+      if (r()>0.6) state.coinsOnLevel.push({x:x+10+Math.floor(r()*(w-20)), y:py-30, collected:false});
+      x += w;
+    } else {
+      const w = 30 + Math.floor(r()*70);
+      const h = 40 + Math.floor(r()*140);
+      state.obstacles.push({type:'block', x:x, y: canvas.height - 20 - h, w:w, h:h});
+      if (r()>0.6) state.coinsOnLevel.push({x:x+10+Math.floor(r()*(w-20)), y: canvas.height - 20 - h - 30, collected:false});
+      x += w;
+    }
+    if (r()>0.88) state.orbs.push({x:x+10, y: canvas.height - 20 - (80 + Math.floor(r()*120)), type: r()>0.5?'jump':'speed', taken:false});
+    if (r()>0.72) state.decor.push({x:x+10,y:30 + Math.floor(r()*120), w:20 + Math.floor(r()*40), h:20});
+    if (r()>0.82) state.checkpoints.push(Math.max(50, x - 40));
+    x += 20 + Math.floor(r()*80);
+  }
+  // ensure at least 3 secret coins
+  // place exactly 3 special secret coins spread across level
+  const secretPositions = [ Math.floor(state.levelLength*0.18), Math.floor(state.levelLength*0.45), Math.floor(state.levelLength*0.72) ];
+  for (let sp of secretPositions){
+    state.coinsOnLevel.push({x:sp, y:100, collected:false, secret:true});
+  }
+  if (state.checkpoints.length===0){
+    state.checkpoints.push(Math.floor(state.levelLength/3), Math.floor(state.levelLength*2/3));
+  }
+}
+
+// ---------------- player ----------------
+function newPlayer(){
+  return {w:30, h:30, x:110, y: canvas.height - 20 - 30, vy:0, gravity:0.9, jump:-13, onGround:true, alive:true};
+}
+
+// ---------------- render helpers ----------------
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // background
+  const top = '#0b2340', bottom = '#001';
+  let g = ctx.createLinearGradient(0,0,0,canvas.height); g.addColorStop(0,top); g.addColorStop(1,bottom);
+  ctx.fillStyle = g; ctx.fillRect(0,0,canvas.width,canvas.height);
+  // ground
+  ctx.fillStyle = '#03061a'; ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+  // decor
+  for (let d of state.decor){
+    const sx = d.x - state.distance;
+    if (sx < -80 || sx > canvas.width+80) continue;
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(sx, d.y, d.w, d.h);
+  }
+  // obstacles
+  for (let o of state.obstacles){
+    const sx = o.x - state.distance;
+    if (sx + o.w < -50 || sx > canvas.width+50) continue;
+    if (o.type==='spike'){
+      ctx.fillStyle = '#222'; ctx.fillRect(sx, o.y + o.h - 4, o.w, 4);
+      ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.moveTo(sx, o.y+o.h); ctx.lineTo(sx+o.w/2, o.y); ctx.lineTo(sx+o.w, o.y+o.h); ctx.fill();
+    } else if (o.type==='platform'){
+      ctx.fillStyle = '#555'; ctx.fillRect(sx, o.y, o.w, o.h);
+    } else {
+      ctx.fillStyle = '#333'; ctx.fillRect(sx, o.y, o.w, o.h);
+    }
+  }
+  // coins
+  for (let c of state.coinsOnLevel){
+    const sx = c.x - state.distance;
+    if (sx < -30 || sx > canvas.width+30) continue;
+    if (c.collected) continue;
+    ctx.beginPath(); ctx.arc(sx, c.y, 10,0,Math.PI*2); ctx.fillStyle = c.secret? '#ff66ff' : '#ffdd33'; ctx.fill(); ctx.strokeStyle='#000'; ctx.stroke();
+  }
+  // orbs
+  for (let o of state.orbs){
+    const sx = o.x - state.distance; if (sx < -40 || sx > canvas.width+40) continue;
+    if (o.taken) continue;
+    ctx.beginPath(); ctx.arc(sx, o.y, 10,0,Math.PI*2); ctx.fillStyle = o.type==='jump'? '#66ff99':'#66ddff'; ctx.fill(); ctx.strokeStyle='#000'; ctx.stroke();
+  }
+  // portals
+  for (let p of state.portals){
+    const sx = p.x - state.distance; if (sx < -80 || sx > canvas.width+80) continue;
+    ctx.fillStyle = p.type==='cube'?'#00c2ff':(p.type==='ship'?'#ff6a00':'#8a60ff');
+    ctx.fillRect(sx, p.y, 18, 36); ctx.strokeStyle='#000'; ctx.strokeRect(sx,p.y,18,36);
+  }
+  // player
+  if (state.player){
+    const p = state.player; ctx.save(); ctx.translate(p.x + p.w/2, p.y + p.h/2);
+    if (state.icon==='cube'){ ctx.rotate((Date.now()%1000)/1000 * Math.PI*2 * 0.15); ctx.fillStyle = colors[state.colorIdx]; ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h); ctx.strokeStyle='#000'; ctx.lineWidth=3; ctx.strokeRect(-p.w/2,-p.h/2,p.w,p.h); }
+    else if (state.icon==='ship'){ ctx.fillStyle = colors[state.colorIdx]; ctx.beginPath(); ctx.moveTo(-p.w/2,p.h/2); ctx.lineTo(p.w/2,0); ctx.lineTo(-p.w/2,-p.h/2); ctx.closePath(); ctx.fill(); ctx.strokeStyle='#000'; ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(0,0,p.w/2,0,Math.PI*2); ctx.fillStyle = colors[state.colorIdx]; ctx.fill(); ctx.strokeStyle='#000'; ctx.lineWidth=3; ctx.stroke(); }
+    ctx.restore();
+  }
+  // border
+  ctx.strokeStyle='#000'; ctx.lineWidth=3; ctx.strokeRect(0,0,canvas.width,canvas.height);
+}
+
+// ---------------- collision ----------------
+function rectIntersect(a,b){ return !(a.x+a.w <= b.x || a.x >= b.x + b.w || a.y + a.h <= b.y || a.y >= b.y + b.h); }
+
+function checkAllCollisions(){
+  const p = state.player;
+  // coins
+  for (let c of state.coinsOnLevel){
+    if (c.collected) continue;
+    const crect = {x: c.x - state.distance - 10, y: c.y - 10, w:20, h:20};
+    const prect = {x:p.x, y:p.y, w:p.w, h:p.h};
+    if (rectIntersect(crect, prect)){
+      c.collected = true; if (c.secret) { state.coins += 1; } else { state.coins += 1; } saveState(); updateHUD(); playSfx('coin');
+    }
+  }
+  // orbs
+  for (let o of state.orbs){
+    if (o.taken) continue;
+    const orect = {x:o.x - state.distance - 10, y:o.y - 10, w:20, h:20};
+    const prect = {x:p.x, y:p.y, w:p.w, h:p.h};
+    if (rectIntersect(orect, prect)){
+      o.taken = true; if (o.type==='jump'){ p.vy = p.jump * 1.1; } else { state.scrollSpeed += 1.2; setTimeout(()=>{ state.scrollSpeed = Math.max(2.4, state.scrollSpeed - 1.2); }, 2000); } playSfx('orb');
+    }
+  }
+  // portals
+  for (let portal of state.portals){
+    const portRect = {x: portal.x - state.distance, y: portal.y, w:18, h:36};
+    const prect = {x:p.x, y:p.y, w:p.w, h:p.h};
+    if (rectIntersect(portRect, prect)){
+      // apply portal
+      if (portal.type==='cube'){ state.icon='cube'; }
+      else if (portal.type==='ship'){ state.icon='ship'; }
+      else if (portal.type==='ball'){ state.icon='ball'; }
+      playSfx('portal');
+    }
+  }
+  // obstacles
+  for (let o of state.obstacles){
+    const orect = {x:o.x - state.distance, y:o.y, w:o.w, h:o.h};
+    const prect = {x:p.x, y:p.y, w:p.w, h:p.h};
+    if (rectIntersect(orect, prect)){
+      if (o.type==='spike'){
+        if (p.y + p.h > o.y + 2){ return true; }
+      } else {
+        if (p.y + p.h <= o.y + 8 && p.vy >= 0){ p.y = o.y - p.h; p.vy = 0; p.onGround = true; } else { return true; }
+      }
+    }
+  }
+  // ground
+  if (p.y + p.h >= canvas.height - 20){ p.y = canvas.height - 20 - p.h; p.vy = 0; p.onGround = true; }
+  return false;
+}
+
+// ---------------- game loop ----------------
+let lastTime = 0;
+function frame(ts){
+  if (!state.running) return;
+  const dt = Math.min(40, ts - lastTime); lastTime = ts;
+  if (!state.paused){
+    const p = state.player;
+    if (state.icon==='ship'){
+      p.vy += p.gravity*0.25*(dt/16); p.y += p.vy*(dt/16);
+      if (p.y < 10) p.y = 10; if (p.y + p.h > canvas.height - 20) p.y = canvas.height - 20 - p.h;
+    } else {
+      p.vy += p.gravity*(dt/16); p.y += p.vy*(dt/16);
+      if (p.y + p.h >= canvas.height - 20){ p.y = canvas.height - 20 - p.h; p.vy = 0; p.onGround = true; } else p.onGround = false;
+    }
+    state.distance += state.scrollSpeed*(dt/16);
+    if (state.distance > state.levelLength) state.distance = state.levelLength;
+    const died = checkAllCollisions();
+    if (died && p.alive){ p.alive=false; onDeath(); }
+    if (state.distance >= state.levelLength - 10){ onWin(); }
+  }
+  draw();
+  updateHUD();
+  if (state.running) requestAnimationFrame(frame);
+}
+
+// ---------------- UI controls ----------------
+document.addEventListener('keydown', (e)=>{
+  if (!state.running) return;
+  if (e.code==='Space'){ if (state.icon==='ship'){ state.player.vy = -6; } else { if (state.player.onGround){ state.player.vy = state.player.jump; state.player.onGround=false; playSfx('jump'); } } e.preventDefault(); }
+  else if (e.code==='Escape'){ if (document.getElementById('pauseMenu').style.display==='flex') resumeGame(); else pauseGame(); }
+  else if (e.code==='KeyP'){ state.practice = !state.practice; document.getElementById('modeLabel').innerText = `Режим: ${state.practice?'Практика':'Нормальный'}`; }
+});
+canvas.addEventListener('mousedown', ()=>{ if (!state.running || state.paused) return; if (state.icon==='ship') state.player.vy = -6; else if (state.player.onGround){ state.player.vy = state.player.jump; state.player.onGround=false; playSfx('jump'); } });
+
+// ---------------- start/stop ----------------
+function startLevel(def){
+  generateLevel(def); state.player = newPlayer(); state.player.alive=true; state.running=true; state.paused=false; state.scrollSpeed = 3.0 + (def.difficulty==='Medium'?0.6:(def.difficulty==='Hard'?1.2:(def.difficulty==='Extreme'?1.8:0))); lastTime = performance.now(); document.getElementById('mainMenu').style.display='none'; document.getElementById('playMenu').style.display='none'; requestAnimationFrame(frame); ensureAudio(); startMusic(def);
+  document.getElementById('levelLabel').innerText = `Уровень: ${def.name}`; updateHUD();
+}
+function pauseGame(){ if (!state.running) return; state.paused=true; document.getElementById('pauseMenu').style.display='flex'; stopMusic(); }
+function resumeGame(){ if (!state.running) return; state.paused=false; document.getElementById('pauseMenu').style.display='none'; lastTime = performance.now(); requestAnimationFrame(frame); startMusic(state.level); }
+function restartLevel(){ if (!state.level) return; generateLevel(state.level); state.player=newPlayer(); state.player.alive=true; state.paused=false; document.getElementById('pauseMenu').style.display='none'; lastTime = performance.now(); requestAnimationFrame(frame); startMusic(state.level); }
+function backToMain(){ state.running=false; state.paused=false; document.getElementById('mainMenu').style.display='flex'; document.getElementById('pauseMenu').style.display='none'; document.getElementById('deathMenu').style.display='none'; stopMusic(); saveState(); updateHUD(); }
+
+// ---------------- death/win ----------------
+function onDeath(){ state.paused=true; document.getElementById('deathMenu').style.display='flex'; document.getElementById('deathProgress').innerText = `Прогресс: ${Math.floor((state.distance/state.levelLength)*100)}%`; if (state.practice) document.getElementById('practiceRespawn').style.display='inline-block'; else document.getElementById('practiceRespawn').style.display='none'; stopMusic(); playSfx('death'); }
+function onWin(){ state.paused=true; state.player.alive=false; document.getElementById('deathMenu').style.display='flex'; document.getElementById('deathProgress').innerText = 'Пройдено! 100% — Победа!'; giveEndCoin(); stopMusic(); playSfx('win'); }
+
+// ---------------- coins/orbs/portal logic ----------------
+function giveEndCoin(){ state.coins += 1; saveState(); updateHUD(); }
+function lastCheckpointBefore(dist){ let last=0; for (let cp of state.checkpoints) if (cp<=dist) last=cp; return last; }
+function retry(){ restartLevel(); document.getElementById('deathMenu').style.display='none'; }
+function retryPractice(){ const cp=lastCheckpointBefore(state.distance); if (cp>0){ state.distance = Math.max(0, cp-10); state.player = newPlayer(); state.player.alive=true; state.paused=false; document.getElementById('deathMenu').style.display='none'; lastTime = performance.now(); } else retry(); }
+function enterPractice(){ state.practice=true; const cp = lastCheckpointBefore(state.distance)||0; state.distance = Math.max(0, cp-10); state.player=newPlayer(); state.player.alive=true; state.paused=false; document.getElementById('pauseMenu').style.display='none'; }
+
+// ---------------- menu openers ----------------
+function openPlay(){ buildLevelList(); document.getElementById('mainMenu').style.display='none'; document.getElementById('playMenu').style.display='flex'; updateHUD(); }
+function closePlay(){ document.getElementById('playMenu').style.display='none'; document.getElementById('mainMenu').style.display='flex'; }
+function openEditor(){ document.getElementById('mainMenu').style.display='none'; document.getElementById('editorWrap').style.display='flex'; editorInit(); }
+function closeEditor(){ document.getElementById('editorWrap').style.display='none'; document.getElementById('mainMenu').style.display='flex'; }
+function openOnline(){ document.getElementById('mainMenu').style.display='none'; document.getElementById('onlineWrap').style.display='flex'; renderOnline(); }
+function closeOnline(){ document.getElementById('onlineWrap').style.display='none'; document.getElementById('mainMenu').style.display='flex'; }
+function openCustomize(){ document.getElementById('mainMenu').style.display='none'; document.getElementById('customWrap').style.display='flex'; buildSwatches(); highlightIcons(); }
+function closeCustomize(){ document.getElementById('customWrap').style.display='none'; document.getElementById('mainMenu').style.display='flex'; }
+
+// ---------------- build level list ----------------
+function buildLevelList(){
+  const list = document.getElementById('levelList'); list.innerHTML=''; for (let b of BUILT){
+    const card = document.createElement('div'); card.className='levelCard';
+    let lock = (b.demon && state.coins < 8 && !state.unlockedDemons[b.id]) ? true : false;
+    card.innerHTML = `<div style="font-weight:800">${b.name}</div><div style="font-size:13px;color:#ccc">Сложность: ${b.difficulty}${b.demon? ' (Demon)':''}</div><div style="margin-top:8px"><div class="btn" onclick='startBuilt("${b.id}")'>Играть</div> <div class="btn" onclick='previewBuilt("${b.id}")'>Предпросмотр</div></div>`; if (lock){ const lockSpan = document.createElement('div'); lockSpan.style.color='#ff6666'; lockSpan.style.fontWeight='800'; lockSpan.innerText='Требуется 8 монет для разблокировки'; card.appendChild(lockSpan); }
+    list.appendChild(card);
+  }
+  // user online levels
+  if (state.onlineLevels.length>0){
+    const header = document.createElement('div'); header.style.width='100%'; header.style.marginTop='8px'; header.style.fontWeight='800'; header.innerText='Пользовательские (онлайн)'; list.appendChild(header);
+    for (let ul of state.onlineLevels){
+      const card = document.createElement('div'); card.className='levelCard'; card.innerHTML = `<div style="font-weight:800">${ul.name}</div><div style="font-size:13px;color:#ccc">Автор: ${ul.author}</div><div style="margin-top:8px"><div class='btn' onclick='startOnline("${ul.id}")'>Играть</div></div>`; list.appendChild(card);
+    }
+  }
+}
+
+// ---------------- start built or online ----------------
+function startBuilt(id){
+  const def = BUILT.find(b=>b.id===id);
+  if (!def) return;
+  if (def.demon && state.coins < 8 && !state.unlockedDemons[def.id]){ alert('Этот демон открывается за 8 монет'); return; }
+  if (state.coins >= 8) { state.unlockedDemons[def.id]=true; saveState(); }
+  startLevel(def);
+}
+function previewBuilt(id){ alert('Предпросмотр: уровень '+id); }
+
+// ---------------- online mocks ----------------
+function mockUpload(){
+  const sample = {id:'U'+Date.now(), name:'UserLevel'+(state.onlineLevels.length+1), author:'You', seed: Math.floor(Math.random()*1000), length:2400, difficulty:'Medium'};
+  state.onlineLevels.push(sample); saveState(); alert('Уровень загружен (имитация)'); renderOnline();
+}
+function renderOnline(){
+  const wrap = document.getElementById('onlineUserList'); wrap.innerHTML=''; for (let ul of state.onlineLevels){
+    const div = document.createElement('div'); div.style.marginBottom='6px'; div.innerHTML = `<div style="background:#021; padding:6px; border-radius:6px"><strong>${ul.name}</strong> — ${ul.author} <div style="margin-top:6px"><div class="btn" onclick='startOnline("${ul.id}")'>Играть</div></div></div>`; wrap.appendChild(div);
+  }
+  refreshDemonTop();
+}
+function startOnline(id){ const lvl = state.onlineLevels.find(x=>x.id===id); if (!lvl) return; startLevel(lvl); }
+
+// ---------------- demon top mock ----------------
+function refreshDemonTop(){
+  const list = document.getElementById('demonTop'); list.innerHTML=''; const demoList = [
+    {name:'Demon of Rage', diff:'Extreme', author:'ProPlayer', score:100},
+    {name:'Hell Circuit', diff:'Insane', author:'Speedy', score:92},
+    {name:'Crimson Storm', diff:'Hard', author:'GG', score:88}
+  ];
+  for (let d of demoList){ const li = document.createElement('li'); li.innerText = `${d.name} — ${d.diff} — ${d.author}`; list.appendChild(li); }
+}
+
+// ---------------- customization ----------------
+function buildSwatches(){ const wrap = document.getElementById('colorSwatches'); wrap.innerHTML=''; for (let i=0;i<colors.length;i++){ const s = document.createElement('div'); s.className='color-swatch'; s.style.background = colors[i]; s.dataset.idx = i; s.onclick = ()=>{ state.colorIdx = parseInt(s.dataset.idx); highlightSwatches(); }; wrap.appendChild(s); } highlightSwatches(); }
+function highlightSwatches(){ document.querySelectorAll('.color-swatch').forEach(el=> el.style.outline = (parseInt(el.dataset.idx)===state.colorIdx)?'3px solid #fff':'none'); }
+function chooseIcon(i){ state.icon=i; highlightIcons(); }
+function highlightIcons(){ document.getElementById('bCube').style.borderColor = state.icon==='cube'?'#fff':'#000'; document.getElementById('bShip').style.borderColor = state.icon==='ship'?'#fff':'#000'; document.getElementById('bBall').style.borderColor = state.icon==='ball'?'#fff':'#000'; }
+function saveCustomize(){ saveState(); closeCustomize(); updateHUD(); }
+
+// ---------------- editor (simplified) ----------------
+let editor = {items:[], selected:null};
+const ecanvas = document.getElementById('editorCanvas'); const ectx = ecanvas.getContext('2d');
+function editorInit(){ editor.items = JSON.parse(localStorage.getItem('gd_editor_temp')||'[]'); editorDraw(); buildSavedList(); }
+function editorDraw(){
+  ectx.clearRect(0,0,ecanvas.width,ecanvas.height);
+  ectx.fillStyle='#081'; ectx.fillRect(0,0,ecanvas.width,ecanvas.height);
+  ectx.fillStyle='#002'; ectx.fillRect(0,ecanvas.height-20,ecanvas.width,20);
+  for (let it of editor.items){
+    if (it.type==='spike'){ ectx.fillStyle='#f1c40f'; ectx.beginPath(); ectx.moveTo(it.x,it.y+18); ectx.lineTo(it.x+14,it.y); ectx.lineTo(it.x+28,it.y+18); ectx.closePath(); ectx.fill(); }
+    else if (it.type==='platform'){ ectx.fillStyle='#555'; ectx.fillRect(it.x,it.y,it.w||80,12); }
+    else if (it.type==='coin'){ ectx.beginPath(); ectx.arc(it.x,it.y,8,0,Math.PI*2); ectx.fillStyle='#ffdd33'; ectx.fill(); }
+    else if (it.type==='orb'){ ectx.beginPath(); ectx.arc(it.x,it.y,8,0,Math.PI*2); ectx.fillStyle='#66ff99'; ectx.fill(); }
+    else if (it.type.startsWith('portal')){ ectx.fillStyle = it.type==='portal_cube'?'#00c2ff':(it.type==='portal_ship'?'#ff6a00':'#8a60ff'); ectx.fillRect(it.x,it.y,18,36); }
+  }
+}
+ecanvas.addEventListener('click',(e)=>{ const rect = ecanvas.getBoundingClientRect(); const x = e.clientX-rect.left; const y = e.clientY-rect.top; editor.items.push({type:'platform', x:x-40, y:y-6, w:80}); editorDraw(); localStorage.setItem('gd_editor_temp', JSON.stringify(editor.items)); });
+function editorAdd(type){ editor.items.push({type:type, x:editor.items.length*60+50, y:120, w:80}); editorDraw(); localStorage.setItem('gd_editor_temp', JSON.stringify(editor.items)); }
+function editorSave(){ const name = prompt('Имя уровня (без спецсимволов):','MyLevel_'+Date.now()); if (!name) return; const lvl = {id:'S'+Date.now(), name:name, author:'You', data: editor.items, length: 2400, difficulty:'User'}; state.savedLevels.push(lvl); saveState(); buildSavedList(); alert('Уровень сохранён'); }
+function buildSavedList(){ const wrap = document.getElementById('savedList'); wrap.innerHTML=''; for (let s of state.savedLevels){ const div = document.createElement('div'); div.style.marginBottom='6px'; div.innerHTML=`<div style="background:#021;padding:6px;border-radius:6px"><strong>${s.name}</strong><div style="margin-top:6px"><div class="btn" onclick='playSaved("${s.id}")'>Play Test</div></div></div>`; wrap.appendChild(div); } }
+function editorLoad(){ const id = prompt('Вставьте id уровня (S...):', state.savedLevels.length?state.savedLevels[0].id:''); const lvl = state.savedLevels.find(x=>x.id===id); if (!lvl) { alert('не найден'); return; } editor.items = lvl.data.slice(); localStorage.setItem('gd_editor_temp', JSON.stringify(editor.items)); editorDraw(); }
+function editorTest(){ // convert editor into a playable level object
+  const lvl = {id:'EDT', name:'Test Level', length:2400, seed: Math.floor(Math.random()*1000), difficulty:'User'};
+  // simple conversion: place editor items as obstacles/coins/portals
+  generateLevel(lvl);
+  // clear generated and replace with editor items
+  state.obstacles = []; state.coinsOnLevel=[]; state.orbs=[]; state.portals=[];
+  for (let it of editor.items){
+    if (it.type==='spike') state.obstacles.push({type:'spike', x: it.x + 200, y: canvas.height - 20 - 18, w:28, h:18});
+    else if (it.type==='platform') state.obstacles.push({type:'platform', x: it.x + 200, y: it.y, w: it.w||80, h:12});
+    else if (it.type==='coin') state.coinsOnLevel.push({x: it.x + 200, y: it.y, collected:false});
+    else if (it.type==='orb') state.orbs.push({x: it.x + 200, y: it.y, type:'jump', taken:false});
+    else if (it.type==='portal_cube') state.portals.push({x: it.x + 200, y: it.y, type:'cube'});
+    else if (it.type==='portal_ship') state.portals.push({x: it.x + 200, y: it.y, type:'ship'});
+    else if (it.type==='portal_ball') state.portals.push({x: it.x + 200, y: it.y, type:'ball'});
+  }
+  state.player = newPlayer(); state.player.alive=true; state.running=true; state.paused=false; lastTime = performance.now(); requestAnimationFrame(frame); ensureAudio(); startMusic({id:'EDT'});
+  document.getElementById('editorWrap').style.display='none';
+}
+
+// ---------------- audio simple ----------------
+let audioCtx=null; let master=null; let musicInterval=null;
+function ensureAudio(){ if (audioCtx) return; try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); master = audioCtx.createGain(); master.gain.value = 0.06; master.connect(audioCtx.destination); }catch(e){console.warn(e);} }
+function playSfx(name){ if (!audioCtx) return; if (!state.soundOn) return; const now = audioCtx.currentTime; if (name==='jump'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='square'; o.frequency.value=420; g.gain.value=0.08; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.12); o.stop(now+0.13);} else if (name==='coin'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sine'; o.frequency.value=900; g.gain.value=0.12; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.12); o.stop(now+0.13);} else if (name==='orb'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='triangle'; o.frequency.value=320; g.gain.value=0.12; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.18); o.stop(now+0.19);} else if (name==='death'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sawtooth'; o.frequency.value=120; g.gain.value=0.12; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.5); o.stop(now+0.51);} else if (name==='win'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sine'; o.frequency.value=880; g.gain.value=0.12; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.3); o.stop(now+0.31);} else if (name==='portal'){ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='square'; o.frequency.value=600; g.gain.value=0.08; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, now+0.12); o.stop(now+0.13); }
+}
+function startMusic(def){ if (!audioCtx) return; stopMusic(); const notesMap = { 'L1':[220,260,330,260], 'L2':[110,140,165,140], 'L3':[300,360,420,360], 'L4':[90,120,150,120], 'EDT':[200,240,260,240] }; const notes = notesMap[def.id] || notesMap['L1']; let idx=0; musicInterval = setInterval(()=>{ if (!audioCtx) return; const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sawtooth'; o.frequency.value = notes[idx%notes.length]; g.gain.value=0.04; o.connect(g); g.connect(master); o.start(); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.18); o.stop(audioCtx.currentTime+0.19); idx++; }, 180); }
+function stopMusic(){ if (musicInterval) clearInterval(musicInterval); musicInterval=null; }
+
+// ---------------- HUD & storage UI ----------------
+function updateHUD(){ document.getElementById('percent').innerText = `Прогресс: ${Math.floor((state.distance/state.levelLength)*100)}%`; document.getElementById('coinsHud').innerText = `Монет: ${state.coins}`; document.getElementById('menuProg').style.width = `${Math.min(100,Math.floor((state.distance/state.levelLength)*100))}%`; document.getElementById('levelLabel').innerText = `Уровень: ${state.level?state.level.name:'—'}`; document.getElementById('modeLabel').innerText = `Режим: ${state.practice?'Практика':'Нормальный'}`; document.getElementById('mainMenu').style.display = state.running? 'none' : (document.getElementById('mainMenu').style.display || 'flex'); document.getElementById('mainCoins').innerText = state.coins||0; }
+updateHUD();
+
+// ---------------- initial UI build ----------------
+function buildInitial(){ buildLevelList(); buildSavedList(); renderOnline(); refreshDemonTop(); }
+function startBuiltById(id){ const def = BUILT.find(b=>b.id===id); if (!def) return; if (def.demon && state.coins < 8 && !state.unlockedDemons[def.id]){ alert('Демон открывается за 8 монет'); return; } if (state.coins >=8) { state.unlockedDemons[def.id]=true; saveState(); } startLevel(def); }
+buildInitial();
+
+// ---------------- helpers for UI actions ----------------
+function startLevel(def){ generateLevel(def); state.player=newPlayer(); state.player.alive=true; state.running=true; state.paused=false; lastTime=performance.now(); document.getElementById('mainMenu').style.display='none'; document.getElementById('playMenu').style.display='none'; requestAnimationFrame(frame); ensureAudio(); startMusic(def); }
+function startOnline(id){ const lvl = state.onlineLevels.find(l=>l.id===id); if (lvl) startLevel(lvl); else alert('не найден'); }
+function startSaved(id){ const lvl = state.savedLevels.find(l=>l.id===id); if (lvl) startLevel(lvl); }
+
+// ---------------- small helpers ----------------
+function ensureAudioUser(){ document.body.addEventListener('pointerdown', function once(){ ensureAudio(); document.body.removeEventListener('pointerdown', once); }); }
+ensureAudioUser();
+
+// ---------------- final touches ----------------
+function refreshDemonTop(){ const ol = document.getElementById('demonTop'); ol.innerHTML=''; const demo = [{name:'Demon of Rage',diff:'Extreme'},{name:'Hell Circuit',diff:'Insane'},{name:'Crimson Storm',diff:'Hard'}]; demo.forEach(d=>{ const li=document.createElement('li'); li.innerText = `${d.name} — ${d.diff}`; ol.appendChild(li); }); }
+
+// ---------------- expose functions global for onclick handlers ----------------
+window.openPlay = openPlay; window.closePlay = closePlay; window.openEditor = openEditor; window.closeEditor = closeEditor; window.openOnline = openOnline; window.closeOnline = closeOnline; window.openCustomize = openCustomize; window.closeCustomize = closeCustomize; window.startBuilt = startBuiltById; window.startOnline = startOnline; window.playSaved = playSaved; window.playSaved = startSaved; window.editorAdd = editorAdd; window.editorSave = editorSave; window.editorLoad = editorLoad; window.editorTest = editorTest; window.editorInit = editorInit; window.editorTest = editorTest; window.saveCustomize = saveCustomize; window.chooseIcon = chooseIcon; window.retry = retry; window.retryPractice = retryPractice; window.enterPractice = enterPractice; window.backToMain = backToMain; window.pauseGame = pauseGame; window.resumeGame = resumeGame; window.restartLevel = restartLevel; window.mockUpload = mockUpload; window.refreshDemonTop = refreshDemonTop; window.startBuilt = startBuiltById;
+
+// Expose playSaved (helper) - small wrapper
+function playSaved(id){ const lvl = state.savedLevels.find(x=>x.id===id); if (!lvl) return; startLevel({id:lvl.id, name:lvl.name, length:lvl.length||2400, seed:Math.floor(Math.random()*1000), difficulty:lvl.difficulty||'User'}); }
+</script>
+</body>
+</html>
